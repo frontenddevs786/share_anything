@@ -1,0 +1,365 @@
+package com.shareanything.app
+
+import android.app.Application
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.shareanything.app.data.ApiClient
+import com.shareanything.app.data.FileMetadata
+import com.shareanything.app.data.SharedFile
+import com.shareanything.app.util.FileUtils
+import com.shareanything.app.util.Format
+import com.shareanything.app.util.PickedFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+
+enum class Tab { Upload, Files }
+
+enum class ToastType { Success, Error, Warning, Info }
+
+data class ToastMessage(val id: Long, val type: ToastType, val text: String)
+
+enum class UploadPhase { Idle, Compressing, Uploading }
+
+/** A password protected file that was unlocked and is ready to download (the website's ModelForm). */
+data class UnlockedFile(val name: String, val downloadUrl: String)
+
+/** Which action a password prompt is for. */
+enum class PromptKind { Unlock, Delete }
+
+data class PasswordPrompt(val kind: PromptKind, val file: SharedFile)
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val api = ApiClient()
+    private val resolver get() = getApplication<Application>().contentResolver
+
+    // ------------------------------------------------------------------ shell
+
+    var tab by mutableStateOf(Tab.Upload)
+        private set
+
+    var toast by mutableStateOf<ToastMessage?>(null)
+        private set
+    private var toastCounter = 0L
+
+    fun showToast(type: ToastType, text: String) {
+        toast = ToastMessage(++toastCounter, type, text)
+    }
+
+    fun dismissToast(id: Long) {
+        if (toast?.id == id) toast = null
+    }
+
+    fun selectTab(newTab: Tab) {
+        tab = newTab
+        if (newTab == Tab.Upload) loadFiles(redirectIfFull = true)
+    }
+
+    // ------------------------------------------------------------ files list
+
+    var files by mutableStateOf<List<SharedFile>>(emptyList())
+        private set
+    var filesLoading by mutableStateOf(true)
+        private set
+    var refreshing by mutableStateOf(false)
+        private set
+    var storageFull by mutableStateOf(false)
+        private set
+
+    var passwordPrompt by mutableStateOf<PasswordPrompt?>(null)
+        private set
+    var unlocked by mutableStateOf<UnlockedFile?>(null)
+        private set
+
+    /**
+     * Fetches /all-files. Like the website this (a) blocks uploads when storage is >= 9.5 GB and
+     * sends the user to the files list, and (b) deletes files older than 7 days.
+     */
+    fun loadFiles(redirectIfFull: Boolean = false, userInitiated: Boolean = false) {
+        viewModelScope.launch {
+            if (userInitiated) refreshing = true
+            try {
+                val list = api.fetchAllFiles()
+                files = list
+                storageFull = Format.isStorageFull(list.map { it.size })
+                if (userInitiated) showToast(ToastType.Success, "All file (s) are fetched successfully.")
+                if (storageFull && redirectIfFull) {
+                    showToast(ToastType.Info, Format.STORAGE_FULL_MESSAGE)
+                    tab = Tab.Files
+                }
+                removeExpired(list)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showToast(ToastType.Error, e.message ?: "Unable to fetch the files.")
+            } finally {
+                filesLoading = false
+                refreshing = false
+            }
+        }
+    }
+
+    private fun storageKeyOf(file: SharedFile) =
+        file.storageKey ?: Format.keyFromDownloadUrl(file.downloadUrl, file.name)
+
+    /** Files auto-delete after 7 days (autoDeleteFiles in files/page.js). */
+    private suspend fun removeExpired(list: List<SharedFile>) {
+        val expired = list.filter { Format.isExpired(it.createdAt) }
+        if (expired.isEmpty()) return
+        var anyDeleted = false
+        for (file in expired) {
+            val ok = runCatching { api.autoDelete(file.id, file.name) }.getOrDefault(false)
+            if (ok) {
+                anyDeleted = true
+                runCatching { api.deleteStorageObject(storageKeyOf(file), file.name) }
+            }
+        }
+        if (anyDeleted) {
+            runCatching { api.fetchAllFiles() }.getOrNull()?.let {
+                files = it
+                storageFull = Format.isStorageFull(it.map { f -> f.size })
+            }
+        }
+    }
+
+    // ---------------------------------------------------- unlock / delete
+
+    fun askPassword(kind: PromptKind, file: SharedFile) {
+        passwordPrompt = PasswordPrompt(kind, file)
+    }
+
+    fun dismissPasswordPrompt() {
+        passwordPrompt = null
+    }
+
+    fun submitPassword(password: String) {
+        val prompt = passwordPrompt ?: return
+        passwordPrompt = null
+        when (prompt.kind) {
+            PromptKind.Unlock -> unlock(prompt.file, password)
+            PromptKind.Delete -> delete(prompt.file, password)
+        }
+    }
+
+    private fun unlock(file: SharedFile, password: String) {
+        if (password.isEmpty()) {
+            showToast(ToastType.Warning, "Please enter the password to unlock the file.")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val result = api.unlock(file.id, password)
+                unlocked = UnlockedFile(file.name, result.downloadUrl)
+                showToast(ToastType.Success, result.message)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showToast(ToastType.Error, e.message ?: "You have entered the wrong password.")
+            }
+        }
+    }
+
+    fun closeUnlocked() {
+        unlocked = null
+    }
+
+    private fun delete(file: SharedFile, password: String) {
+        if (password.isEmpty()) {
+            showToast(ToastType.Error, "You have entered the wrong password.")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val message = api.deleteFile(file.id, file.name, password)
+                try {
+                    api.deleteStorageObject(storageKeyOf(file), file.name)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    showToast(
+                        ToastType.Warning,
+                        "File metadata was deleted, but Cloudflare R2 cleanup failed: ${e.message}",
+                    )
+                }
+                showToast(ToastType.Success, message)
+                files = files.filter { it.id != file.id }
+                loadFiles()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showToast(ToastType.Error, e.message ?: "Unable to delete the file.")
+            }
+        }
+    }
+
+    // ----------------------------------------------------------- uploading
+
+    var picked by mutableStateOf<List<PickedFile>>(emptyList())
+        private set
+    var password by mutableStateOf("")
+        private set
+    var showPassword by mutableStateOf(false)
+        private set
+    var phase by mutableStateOf(UploadPhase.Idle)
+        private set
+    /** 0..100 */
+    var progress by mutableStateOf(0f)
+        private set
+
+    val totalPickedSize: Long get() = picked.sumOf { it.size }
+    val isBusy: Boolean get() = phase != UploadPhase.Idle
+
+    private var uploadJob: Job? = null
+
+    fun onFilesPicked(uris: List<Uri>) {
+        if (storageFull || uris.isEmpty()) return
+        viewModelScope.launch {
+            val described = withContext(Dispatchers.IO) { uris.mapNotNull { FileUtils.describe(resolver, it) } }
+            addPicked(described)
+        }
+    }
+
+    fun onFolderPicked(treeUri: Uri?) {
+        if (storageFull || treeUri == null) return
+        viewModelScope.launch {
+            val listed = withContext(Dispatchers.IO) { FileUtils.listFolder(getApplication(), treeUri) }
+            if (listed.isEmpty()) {
+                showToast(ToastType.Warning, "The selected folder has no files.")
+            } else {
+                addPicked(listed)
+            }
+        }
+    }
+
+    private fun addPicked(newFiles: List<PickedFile>) {
+        val existing = picked.map { it.relativePath }.toSet()
+        picked = picked + newFiles.filter { it.relativePath !in existing }
+    }
+
+    fun removePicked(id: String) {
+        picked = picked.filter { it.id != id }
+        if (picked.isEmpty()) resetPickedState()
+    }
+
+    fun clearPicked() = resetPickedState()
+
+    private fun resetPickedState() {
+        picked = emptyList()
+        password = ""
+        showPassword = false
+    }
+
+    fun onPasswordChange(value: String) {
+        password = value
+    }
+
+    fun toggleShowPassword() {
+        showPassword = !showPassword
+    }
+
+    fun generatePassword() {
+        password = Format.randomPassword(20)
+    }
+
+    fun cancelUpload() {
+        if (phase != UploadPhase.Uploading) return
+        uploadJob?.cancel()
+    }
+
+    fun startUpload() {
+        if (isBusy) return
+        val toUpload = picked
+        if (toUpload.isEmpty()) {
+            showToast(ToastType.Warning, "You Haven't uploaded any file (s).")
+            return
+        }
+        uploadJob = viewModelScope.launch {
+            var zipFile: File? = null
+            try {
+                progress = 0f
+                if (toUpload.size == 1) {
+                    val file = toUpload.first()
+                    uploadOne(
+                        displayName = Format.uniqueUploadName(file.name),
+                        mimeType = file.mimeType,
+                        size = file.size,
+                        opener = { resolver.openInputStream(file.uri) ?: throw IOException("Unable to read ${file.name}") },
+                    )
+                } else {
+                    phase = UploadPhase.Compressing
+                    val name = Format.zipUploadName(toUpload.first().name)
+                    val target = File(getApplication<Application>().cacheDir, "upload-${Format.nanoId(8)}.zip")
+                    zipFile = target
+                    FileUtils.createZip(resolver, toUpload, target) { progress = it.toFloat() }
+                    progress = 0f
+                    uploadOne(
+                        displayName = name,
+                        mimeType = "application/x-zip-compressed",
+                        size = target.length(),
+                        opener = { target.inputStream() },
+                    )
+                }
+            } catch (e: CancellationException) {
+                resetPickedState()
+                showToast(ToastType.Info, "File Upload Cancelled.")
+            } catch (e: Exception) {
+                showToast(ToastType.Error, "Error uploading the file: " + (e.message ?: "unknown error"))
+            } finally {
+                zipFile?.delete()
+                phase = UploadPhase.Idle
+                progress = 0f
+            }
+        }
+    }
+
+    private suspend fun uploadOne(
+        displayName: String,
+        mimeType: String,
+        size: Long,
+        opener: () -> java.io.InputStream,
+    ) {
+        if (size <= 0L) {
+            resetPickedState()
+            showToast(ToastType.Warning, "The file is empty or too large to upload.")
+            return
+        }
+
+        phase = UploadPhase.Uploading
+        progress = 0f
+        val config = api.createUpload(displayName, mimeType)
+        api.putFile(config.uploadUrl, mimeType, size, opener) { progress = it }
+
+        val saved = api.saveMetadata(
+            FileMetadata(
+                name = displayName,
+                size = Format.fileSizeConverter(size),
+                type = mimeType,
+                downloadUrl = config.downloadUrl,
+                storageKey = config.key,
+                password = password,
+            )
+        )
+        if (saved) {
+            resetPickedState()
+            tab = Tab.Files
+            loadFiles()
+            showToast(ToastType.Success, "All file (s) are uploaded.")
+        } else {
+            showToast(ToastType.Error, "Error while uploading the file metadata.")
+        }
+    }
+
+    // Declared last on purpose: every property above must exist before the first load starts.
+    init {
+        loadFiles(redirectIfFull = true)
+    }
+}
