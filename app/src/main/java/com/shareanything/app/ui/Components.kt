@@ -72,13 +72,14 @@ import kotlinx.coroutines.delay
 fun AppCard(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(20.dp),
+    borderColor: Color = AppColors.SurfaceBorder,
     content: @Composable () -> Unit,
 ) {
     Surface(
         modifier = modifier,
         shape = shape,
         color = Color.White,
-        border = BorderStroke(1.dp, AppColors.SurfaceBorder),
+        border = BorderStroke(1.dp, borderColor),
         shadowElevation = 0.dp,
         content = content,
     )

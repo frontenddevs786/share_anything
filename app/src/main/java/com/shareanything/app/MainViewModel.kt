@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.shareanything.app.data.ApiClient
+import com.shareanything.app.data.AdminPrefs
 import com.shareanything.app.data.ApiException
 import com.shareanything.app.data.FileMetadata
 import com.shareanything.app.data.SharedFile
@@ -38,9 +39,13 @@ enum class PromptKind { Unlock, Delete }
 
 data class PasswordPrompt(val kind: PromptKind, val file: SharedFile)
 
+/** A confirmed-pending "delete many" request from the admin tab. */
+data class AdminBulkRequest(val files: List<SharedFile>, val label: String)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val api = ApiClient()
+    private val adminPrefs = AdminPrefs(app)
     private val resolver get() = getApplication<Application>().contentResolver
 
     // ------------------------------------------------------------------ shell
@@ -209,24 +214,68 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     var adminUnlocked by mutableStateOf(false)
         private set
+    var adminBiometricEnabled by mutableStateOf(adminPrefs.biometricEnabled)
+        private set
     var adminDeleteTarget by mutableStateOf<SharedFile?>(null)
         private set
     /** id of the file currently being deleted from the admin tab. */
     var adminDeletingId by mutableStateOf<String?>(null)
         private set
 
+    /** Multi-select mode + the ids ticked in it. */
+    var adminSelecting by mutableStateOf(false)
+        private set
+    var adminSelection by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** Pending "delete many" confirmation, and (done, total) while it runs. */
+    var adminBulkRequest by mutableStateOf<AdminBulkRequest?>(null)
+        private set
+    var adminBulkProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+
     fun unlockAdmin(code: String) {
-        if (code == AppConfig.ADMIN_PASSCODE) {
+        if (adminPrefs.verify(code)) {
             adminUnlocked = true
         } else {
             showToast(ToastType.Error, "Incorrect admin passcode.")
         }
     }
 
+    /** Called after the system fingerprint prompt succeeded. */
+    fun unlockAdminWithBiometric() {
+        if (adminBiometricEnabled) adminUnlocked = true
+    }
+
+    fun setAdminBiometric(enabled: Boolean) {
+        adminPrefs.biometricEnabled = enabled
+        adminBiometricEnabled = enabled
+        showToast(
+            ToastType.Success,
+            if (enabled) "Fingerprint unlock enabled." else "Fingerprint unlock turned off.",
+        )
+    }
+
+    /** Returns an error message to show in the dialog, or null when the passcode was changed. */
+    fun changeAdminPasscode(current: String, new: String, confirm: String): String? {
+        if (!adminPrefs.verify(current)) return "The current passcode is incorrect."
+        if (new.length < 4) return "The new passcode must be at least 4 characters."
+        if (new != confirm) return "The new passcodes do not match."
+        if (new == current) return "The new passcode must be different from the current one."
+        adminPrefs.change(new)
+        showToast(ToastType.Success, "Admin passcode changed.")
+        return null
+    }
+
     fun lockAdmin() {
         adminUnlocked = false
         adminDeleteTarget = null
+        adminBulkRequest = null
+        adminSelecting = false
+        adminSelection = emptySet()
     }
+
+    // ---- single delete
 
     fun askAdminDelete(file: SharedFile) {
         adminDeleteTarget = file
@@ -236,6 +285,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         adminDeleteTarget = null
     }
 
+    /** Removes the metadata record (works for public and protected files). */
+    private suspend fun adminDeleteRecord(file: SharedFile): Boolean {
+        if (file.isProtected) {
+            // the record carries the file's password, so the normal delete route works
+            try {
+                api.deleteFile(file.id, file.name, file.password)
+                return true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // fall through to the password-less route
+            }
+        }
+        return try {
+            api.autoDelete(file.id, file.name)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Removes the stored object from Cloudflare R2. Returns false if the cleanup failed. */
+    private suspend fun adminDeleteStorage(file: SharedFile): Boolean =
+        try {
+            api.deleteStorageObject(storageKeyOf(file), file.name)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+
     /** Deletes any file (public or password protected) without asking for the file's password. */
     fun confirmAdminDelete() {
         val file = adminDeleteTarget ?: return
@@ -243,41 +325,89 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         adminDeletingId = file.id
         viewModelScope.launch {
             try {
-                var deleted = false
-                if (file.isProtected) {
-                    // the record carries the file's password, so the normal delete route works
-                    deleted = try {
-                        api.deleteFile(file.id, file.name, file.password)
-                        true
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        false
-                    }
+                if (!adminDeleteRecord(file)) {
+                    showToast(ToastType.Error, "The server refused to delete this file.")
+                    return@launch
                 }
-                if (!deleted) deleted = api.autoDelete(file.id, file.name)
-                if (!deleted) throw ApiException("The server refused to delete this file.")
-
-                try {
-                    api.deleteStorageObject(storageKeyOf(file), file.name)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    showToast(
-                        ToastType.Warning,
-                        "File record deleted, but Cloudflare R2 cleanup failed: ${e.message}",
-                    )
+                if (!adminDeleteStorage(file)) {
+                    showToast(ToastType.Warning, "File record deleted, but the stored file could not be removed.")
+                } else {
+                    showToast(ToastType.Success, "File deleted.")
                 }
                 files = files.filter { it.id != file.id }
-                showToast(ToastType.Success, "File deleted.")
+                adminSelection = adminSelection - file.id
                 loadFiles()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                showToast(ToastType.Error, e.message ?: "Unable to delete the file.")
             } finally {
                 adminDeletingId = null
             }
+        }
+    }
+
+    // ---- multi-select + bulk delete
+
+    fun startAdminSelect() {
+        adminSelecting = true
+        adminSelection = emptySet()
+    }
+
+    fun stopAdminSelect() {
+        adminSelecting = false
+        adminSelection = emptySet()
+    }
+
+    fun toggleAdminSelected(id: String) {
+        adminSelection = if (id in adminSelection) adminSelection - id else adminSelection + id
+    }
+
+    fun selectAdminFiles(ids: Collection<String>) {
+        adminSelection = ids.toSet()
+    }
+
+    fun askAdminBulkDelete(targets: List<SharedFile>, label: String) {
+        if (targets.isEmpty() || adminBulkProgress != null) return
+        adminBulkRequest = AdminBulkRequest(targets, label)
+    }
+
+    fun dismissAdminBulkDelete() {
+        adminBulkRequest = null
+    }
+
+    fun confirmAdminBulkDelete() {
+        val request = adminBulkRequest ?: return
+        adminBulkRequest = null
+        if (adminBulkProgress != null) return
+        val targets = request.files
+        adminBulkProgress = 0 to targets.size
+        viewModelScope.launch {
+            var deleted = 0
+            var failed = 0
+            var storageFailed = 0
+            try {
+                for ((index, file) in targets.withIndex()) {
+                    if (adminDeleteRecord(file)) {
+                        deleted++
+                        if (!adminDeleteStorage(file)) storageFailed++
+                        files = files.filter { it.id != file.id }
+                    } else {
+                        failed++
+                    }
+                    adminBulkProgress = (index + 1) to targets.size
+                }
+            } finally {
+                adminBulkProgress = null
+                adminSelecting = false
+                adminSelection = emptySet()
+            }
+            val noun = if (deleted == 1) "file" else "files"
+            when {
+                failed > 0 -> showToast(ToastType.Warning, "Deleted $deleted $noun, $failed could not be deleted.")
+                storageFailed > 0 -> showToast(
+                    ToastType.Warning,
+                    "Deleted $deleted $noun, but $storageFailed stored file(s) could not be removed.",
+                )
+                else -> showToast(ToastType.Success, "Deleted $deleted $noun.")
+            }
+            loadFiles()
         }
     }
 

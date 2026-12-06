@@ -123,6 +123,14 @@ fun ShareAnythingApp(vm: MainViewModel = viewModel()) {
                 onDismiss = vm::dismissAdminDelete,
             )
         }
+        vm.adminBulkRequest?.let { request ->
+            AdminBulkDeleteDialog(
+                count = request.files.size,
+                label = request.label,
+                onConfirm = vm::confirmAdminBulkDelete,
+                onDismiss = vm::dismissAdminBulkDelete,
+            )
+        }
         vm.unlocked?.let { file ->
             UnlockedDialog(
                 file = file,

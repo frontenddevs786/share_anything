@@ -208,3 +208,43 @@ fun AdminDeleteDialog(
         },
     )
 }
+
+/** Confirmation before the admin deletes several files at once. */
+@Composable
+fun AdminBulkDeleteDialog(
+    count: Int,
+    label: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val noun = if (count == 1) "file" else "files"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = "Delete $count $noun?",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = AppColors.TextPrimary,
+            )
+        },
+        text = {
+            Text(
+                text = "$label ($count $noun) will be permanently deleted. This cannot be undone.",
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = AppColors.TextSecondary,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Delete $count", color = AppColors.DangerText, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = AppColors.TextSecondary) }
+        },
+    )
+}
