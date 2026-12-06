@@ -21,7 +21,7 @@ random `-xxxxx` suffix, zip name uses the first file's name, copied link is the 
    dependencies by itself (the wrapper properties are included).
 3. Press **Run ▶** on a device/emulator (Android 8.0 / API 26 or newer).
 
-To build an APK from the command line: `gradle wrapper && ./gradlew assembleDebug`
+To build an APK from the command line: `./gradlew assembleDebug`
 (output: `app/build/outputs/apk/debug/app-debug.apk`).
 
 ## Configuration
