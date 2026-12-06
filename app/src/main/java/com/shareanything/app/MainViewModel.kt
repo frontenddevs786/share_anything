@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.shareanything.app.data.ApiClient
+import com.shareanything.app.data.ApiException
 import com.shareanything.app.data.FileMetadata
 import com.shareanything.app.data.SharedFile
 import com.shareanything.app.util.FileUtils
@@ -21,7 +22,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
-enum class Tab { Upload, Files }
+enum class Tab { Upload, Files, Admin }
 
 enum class ToastType { Success, Error, Warning, Info }
 
@@ -61,7 +62,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectTab(newTab: Tab) {
         tab = newTab
+        // the admin area locks again as soon as you leave it
+        if (newTab != Tab.Admin) lockAdmin()
         if (newTab == Tab.Upload) loadFiles(redirectIfFull = true)
+        if (newTab == Tab.Admin) loadFiles()
     }
 
     // ------------------------------------------------------------ files list
@@ -197,6 +201,82 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 showToast(ToastType.Error, e.message ?: "Unable to delete the file.")
+            }
+        }
+    }
+
+    // --------------------------------------------------------------- admin
+
+    var adminUnlocked by mutableStateOf(false)
+        private set
+    var adminDeleteTarget by mutableStateOf<SharedFile?>(null)
+        private set
+    /** id of the file currently being deleted from the admin tab. */
+    var adminDeletingId by mutableStateOf<String?>(null)
+        private set
+
+    fun unlockAdmin(code: String) {
+        if (code == AppConfig.ADMIN_PASSCODE) {
+            adminUnlocked = true
+        } else {
+            showToast(ToastType.Error, "Incorrect admin passcode.")
+        }
+    }
+
+    fun lockAdmin() {
+        adminUnlocked = false
+        adminDeleteTarget = null
+    }
+
+    fun askAdminDelete(file: SharedFile) {
+        adminDeleteTarget = file
+    }
+
+    fun dismissAdminDelete() {
+        adminDeleteTarget = null
+    }
+
+    /** Deletes any file (public or password protected) without asking for the file's password. */
+    fun confirmAdminDelete() {
+        val file = adminDeleteTarget ?: return
+        adminDeleteTarget = null
+        adminDeletingId = file.id
+        viewModelScope.launch {
+            try {
+                var deleted = false
+                if (file.isProtected) {
+                    // the record carries the file's password, so the normal delete route works
+                    deleted = try {
+                        api.deleteFile(file.id, file.name, file.password)
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        false
+                    }
+                }
+                if (!deleted) deleted = api.autoDelete(file.id, file.name)
+                if (!deleted) throw ApiException("The server refused to delete this file.")
+
+                try {
+                    api.deleteStorageObject(storageKeyOf(file), file.name)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    showToast(
+                        ToastType.Warning,
+                        "File record deleted, but Cloudflare R2 cleanup failed: ${e.message}",
+                    )
+                }
+                files = files.filter { it.id != file.id }
+                showToast(ToastType.Success, "File deleted.")
+                loadFiles()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showToast(ToastType.Error, e.message ?: "Unable to delete the file.")
+            } finally {
+                adminDeletingId = null
             }
         }
     }

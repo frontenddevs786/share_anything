@@ -170,3 +170,41 @@ fun UnlockedDialog(
         }
     }
 }
+
+/** Confirmation before the admin deletes a file. */
+@Composable
+fun AdminDeleteDialog(
+    fileName: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = "Delete this file?",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = AppColors.TextPrimary,
+            )
+        },
+        text = {
+            Text(
+                text = "\"$fileName\" will be permanently deleted. This cannot be undone.",
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = AppColors.TextSecondary,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Delete", color = AppColors.DangerText, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = AppColors.TextSecondary) }
+        },
+    )
+}

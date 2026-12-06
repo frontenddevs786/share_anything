@@ -9,6 +9,7 @@ website, so a file uploaded from the app shows up on the website and the other w
 |---|---|---|
 | **Upload** | `/` (`src/app/page.js`) | Pick files or a whole folder, optional password (strength bar + random generator), 1 file → uploaded as-is, several files/folder → zipped, circular progress + cancel |
 | **My Files** | `/files` (`src/app/files/page.js`) | List with type / size / "Expire In" ribbon, download, copy link, unlock with password, delete (password), refresh, 7-day auto delete |
+| **ADMIN** | – | Passcode-protected. Lists *every* file (public and password protected) with filters, shows/copies the stored password, and deletes any file without needing its password. Set the passcode in `AppConfig.ADMIN_PASSCODE` (default `admin@123` – change it). |
 
 Same behaviour as the website: 9.5 GB storage limit (uploads blocked + banner), file names get a
 random `-xxxxx` suffix, zip name uses the first file's name, copied link is the website's

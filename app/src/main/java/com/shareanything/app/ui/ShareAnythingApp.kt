@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.Badge
@@ -96,6 +97,7 @@ fun ShareAnythingApp(vm: MainViewModel = viewModel()) {
                 when (vm.tab) {
                     Tab.Upload -> UploadScreen(vm)
                     Tab.Files -> FilesScreen(vm, onDownload = startDownload, onCopyLink = copyLink)
+                    Tab.Admin -> AdminScreen(vm)
                 }
                 ToastHost(
                     toast = vm.toast,
@@ -112,6 +114,13 @@ fun ShareAnythingApp(vm: MainViewModel = viewModel()) {
                 prompt = prompt,
                 onSubmit = vm::submitPassword,
                 onDismiss = vm::dismissPasswordPrompt,
+            )
+        }
+        vm.adminDeleteTarget?.let { file ->
+            AdminDeleteDialog(
+                fileName = file.name,
+                onConfirm = vm::confirmAdminDelete,
+                onDismiss = vm::dismissAdminDelete,
             )
         }
         vm.unlocked?.let { file ->
@@ -201,6 +210,13 @@ private fun AppBottomBar(selected: Tab, fileCount: Int, onSelect: (Tab) -> Unit)
                     }
                 },
                 label = { Text("My Files", fontWeight = FontWeight.Medium) },
+                colors = colors,
+            )
+            NavigationBarItem(
+                selected = selected == Tab.Admin,
+                onClick = { onSelect(Tab.Admin) },
+                icon = { Icon(Icons.Outlined.AdminPanelSettings, contentDescription = null) },
+                label = { Text("ADMIN", fontWeight = FontWeight.Medium) },
                 colors = colors,
             )
         }

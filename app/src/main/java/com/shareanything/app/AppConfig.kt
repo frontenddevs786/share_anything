@@ -15,4 +15,10 @@ object AppConfig {
 
     /** Files are removed automatically after this many days (RemainingDaysTimer.js / files/page.js). */
     const val EXPIRY_DAYS = 7
+
+    /**
+     * Passcode that unlocks the ADMIN tab. CHANGE THIS before you publish the app.
+     * Note: this is a client-side gate only - anyone who decompiles the APK can read it.
+     */
+    const val ADMIN_PASSCODE = "admin@123"
 }
