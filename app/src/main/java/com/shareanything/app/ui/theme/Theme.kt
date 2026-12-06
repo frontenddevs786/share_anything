@@ -12,6 +12,18 @@ import com.shareanything.app.R
 
 /** Colors taken from share_anything.module.css / share_anything_old.module.css. */
 object AppColors {
+    // ---- minimal light design system ----
+    val Background = Color(0xFFF6F7FB)
+    val SurfaceBorder = Color(0xFFE8EAF2)
+    val TextPrimary = Color(0xFF111827)
+    val TextSecondary = Color(0xFF6B7280)
+    val PrimarySoft = Color(0xFFEEF0FB)
+    val DangerSoft = Color(0xFFFDECEC)
+    val DangerText = Color(0xFFD92D20)
+    val WarnSoft = Color(0xFFFFF4E5)
+    val SuccessSoft = Color(0xFFE8F6EC)
+    val SuccessText = Color(0xFF1B8A3E)
+
     /** rgba(63, 81, 181, 1) - the website's primary indigo. */
     val Primary = Color(0xFF3F51B5)
     val Ink = Color(0xFF1F1F1F)
@@ -83,10 +95,12 @@ fun ShareAnythingTheme(content: @Composable () -> Unit) {
         colorScheme = lightColorScheme(
             primary = AppColors.Primary,
             onPrimary = Color.White,
-            background = Color.White,
-            onBackground = AppColors.Ink,
+            background = AppColors.Background,
+            onBackground = AppColors.TextPrimary,
             surface = Color.White,
-            onSurface = AppColors.Ink,
+            onSurface = AppColors.TextPrimary,
+            surfaceVariant = AppColors.PrimarySoft,
+            outline = AppColors.SurfaceBorder,
         ),
         typography = AppTypography,
         content = content,

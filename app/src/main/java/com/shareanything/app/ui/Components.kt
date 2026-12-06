@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,21 +16,28 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +59,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shareanything.app.ToastMessage
@@ -58,7 +67,24 @@ import com.shareanything.app.ToastType
 import com.shareanything.app.ui.theme.AppColors
 import kotlinx.coroutines.delay
 
-/** The website's rounded, uppercase, indigo button (`.upload_to_db`, `.file_card_footer button`). */
+/** White rounded card with a hairline border: the base surface used across the app. */
+@Composable
+fun AppCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(20.dp),
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = Color.White,
+        border = BorderStroke(1.dp, AppColors.SurfaceBorder),
+        shadowElevation = 0.dp,
+        content = content,
+    )
+}
+
+/** Solid primary button. */
 @Composable
 fun PillButton(
     text: String,
@@ -66,75 +92,183 @@ fun PillButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     containerColor: Color = AppColors.Primary,
-    shape: Shape = RoundedCornerShape(30.dp),
-    uppercase: Boolean = true,
+    shape: Shape = RoundedCornerShape(14.dp),
+    uppercase: Boolean = false,
     enabled: Boolean = true,
 ) {
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier,
+        modifier = modifier.heightIn(min = 48.dp),
         shape = shape,
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = Color.White,
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
         }
         Text(
             text = if (uppercase) text.uppercase() else text,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
     }
 }
 
-/** 40dp round indigo icon button used next to the card buttons (copy / delete). */
+/** Outlined secondary button. */
+@Composable
+fun SecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    contentColor: Color = AppColors.Primary,
+    borderColor: Color = AppColors.SurfaceBorder,
+    enabled: Boolean = true,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, borderColor),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** 48dp rounded tinted icon button used next to the card buttons (copy / delete). */
 @Composable
 fun CircleIconButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    tint: Color = AppColors.Primary,
+    background: Color = AppColors.PrimarySoft,
 ) {
     Box(
         modifier = modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(AppColors.Primary)
+            .size(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(background)
             .clickable(role = Role.Button, onClickLabel = contentDescription, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(20.dp))
     }
 }
 
-/** Spinner used while the files list is loading (PreLoader.js). */
+/** Soft tinted square holding an icon (file type, empty states, hero). */
 @Composable
-fun Loader(modifier: Modifier = Modifier, color: Color = Color.White) {
+fun IconTile(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    tint: Color = AppColors.Primary,
+    background: Color = AppColors.PrimarySoft,
+    shape: Shape = RoundedCornerShape(12.dp),
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.5f))
+    }
+}
+
+/** Small rounded label (e.g. "Expires in 6 days"). */
+@Composable
+fun Chip(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    tint: Color = AppColors.Primary,
+    background: Color = AppColors.PrimarySoft,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(background)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(13.dp))
+        }
+        Text(text, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+/** Icon + accent colours for a file, based on its extension / mime type. */
+data class FileVisual(val icon: ImageVector, val tint: Color, val background: Color)
+
+fun fileVisualFor(name: String, mime: String?): FileVisual {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    val type = mime.orEmpty().lowercase()
+    return when {
+        type.startsWith("image/") || ext in setOf("png", "jpg", "jpeg", "gif", "webp", "svg", "heic", "bmp") ->
+            FileVisual(Icons.Outlined.Image, Color(0xFF0E9F6E), Color(0xFFE6F6EF))
+        type.startsWith("video/") || ext in setOf("mp4", "mkv", "mov", "avi", "webm", "3gp") ->
+            FileVisual(Icons.Outlined.Movie, Color(0xFF8B5CF6), Color(0xFFF1EBFE))
+        type.startsWith("audio/") || ext in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac") ->
+            FileVisual(Icons.Outlined.AudioFile, Color(0xFFEC4899), Color(0xFFFDEAF4))
+        type.contains("pdf") || ext == "pdf" ->
+            FileVisual(Icons.Outlined.PictureAsPdf, Color(0xFFE5484D), Color(0xFFFDECEC))
+        type.contains("zip") || type.contains("compressed") || ext in setOf("zip", "rar", "7z", "tar", "gz") ->
+            FileVisual(Icons.Outlined.FolderZip, Color(0xFFF59E0B), Color(0xFFFFF4E0))
+        type.startsWith("text/") || type.contains("word") || type.contains("sheet") ||
+            type.contains("presentation") || ext in setOf("txt", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "md") ->
+            FileVisual(Icons.Outlined.Description, Color(0xFF3B82F6), Color(0xFFE8F1FE))
+        else -> FileVisual(Icons.Outlined.InsertDriveFile, AppColors.Primary, AppColors.PrimarySoft)
+    }
+}
+
+/** "PDF", "ZIP", "PNG" ... short label for the file type. */
+fun friendlyFileType(name: String, mime: String?): String {
+    val ext = name.substringAfterLast('.', "")
+    if (ext.isNotEmpty() && ext.length <= 5) return ext.uppercase()
+    val sub = mime.orEmpty().substringAfter('/', "")
+    return if (sub.isNotEmpty() && sub.length <= 12) sub.uppercase() else "FILE"
+}
+
+/** Spinner used while the files list is loading. */
+@Composable
+fun Loader(modifier: Modifier = Modifier, color: Color = AppColors.Primary) {
     CircularProgressIndicator(
-        modifier = modifier.size(50.dp),
+        modifier = modifier.size(40.dp),
         color = color,
-        strokeWidth = 5.dp,
-        trackColor = Color.Transparent,
+        strokeWidth = 4.dp,
+        trackColor = AppColors.PrimarySoft,
     )
 }
 
-/** Circular percentage indicator (react-circular-progressbar look: indigo arc on a light track). */
+/** Circular percentage indicator: indigo arc on a soft track. */
 @Composable
 fun CircularPercent(progress: Float, modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val stroke = size.minDimension * 0.08f
+            val stroke = size.minDimension * 0.075f
             val arcSize = Size(size.width - stroke, size.height - stroke)
             val topLeft = Offset(stroke / 2, stroke / 2)
             drawArc(
-                color = Color(0xFFD6D6D6),
+                color = AppColors.PrimarySoft,
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -154,14 +288,14 @@ fun CircularPercent(progress: Float, modifier: Modifier = Modifier) {
         }
         Text(
             text = "${progress.toInt()}%",
-            color = AppColors.Primary,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Medium,
+            color = AppColors.TextPrimary,
+            fontSize = 32.sp,
+            fontWeight = FontWeight.SemiBold,
         )
     }
 }
 
-/** react-toastify style notification (white card, coloured icon) shown above the footer tabs. */
+/** Notification card shown above the footer tabs. */
 @Composable
 fun ToastHost(
     toast: ToastMessage?,
@@ -190,9 +324,10 @@ fun ToastHost(
                 ToastType.Info -> Icons.Filled.Info to AppColors.ToastInfo
             }
             Surface(
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = Color.White,
-                shadowElevation = 8.dp,
+                border = BorderStroke(1.dp, AppColors.SurfaceBorder),
+                shadowElevation = 10.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onDismiss(message.id) },
@@ -200,12 +335,12 @@ fun ToastHost(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                     Text(
                         text = message.text,
-                        color = Color(0xFF333333),
+                        color = AppColors.TextPrimary,
                         fontSize = 14.sp,
                         textAlign = TextAlign.Start,
                         modifier = Modifier.weight(1f),

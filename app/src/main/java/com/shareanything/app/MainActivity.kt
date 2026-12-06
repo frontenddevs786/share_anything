@@ -12,8 +12,8 @@ import com.shareanything.app.ui.theme.ShareAnythingTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
-            // light icons on the indigo header, dark icons on the white footer
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            // dark icons on the light header and footer
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)

@@ -3,12 +3,12 @@
 Native Android version of the **Share Anything** website. It talks to the *same* backends as the
 website, so a file uploaded from the app shows up on the website and the other way round.
 
-## Screens (footer navigation)
+## Screens (footer navigation, minimal light UI)
 
 | Tab | Website equivalent | What it does |
 |---|---|---|
-| **Upload Files** | `/` (`src/app/page.js`) | Pick files or a whole folder, optional password (strength bar + random generator), 1 file → uploaded as-is, several files/folder → zipped, circular progress + cancel |
-| **All Files** | `/files` (`src/app/files/page.js`) | List with type / size / "Expire In" ribbon, download, copy link, unlock with password, delete (password), refresh, 7-day auto delete |
+| **Upload** | `/` (`src/app/page.js`) | Pick files or a whole folder, optional password (strength bar + random generator), 1 file → uploaded as-is, several files/folder → zipped, circular progress + cancel |
+| **My Files** | `/files` (`src/app/files/page.js`) | List with type / size / "Expire In" ribbon, download, copy link, unlock with password, delete (password), refresh, 7-day auto delete |
 
 Same behaviour as the website: 9.5 GB storage limit (uploads blocked + banner), file names get a
 random `-xxxxx` suffix, zip name uses the first file's name, copied link is the website's

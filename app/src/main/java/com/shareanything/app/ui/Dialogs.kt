@@ -1,6 +1,5 @@
 package com.shareanything.app.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,15 +8,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -40,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.shareanything.app.PasswordPrompt
 import com.shareanything.app.PromptKind
-import com.shareanything.app.R
 import com.shareanything.app.UnlockedFile
 import com.shareanything.app.ui.theme.AppColors
 
@@ -57,6 +60,7 @@ fun PasswordDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color.White,
+        shape = RoundedCornerShape(24.dp),
         title = {
             Text(
                 text = when (prompt.kind) {
@@ -64,7 +68,9 @@ fun PasswordDialog(
                     PromptKind.Delete -> "Please enter the password to delete the file."
                 },
                 fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
+                lineHeight = 23.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = AppColors.TextPrimary,
             )
         },
         text = {
@@ -72,7 +78,13 @@ fun PasswordDialog(
                 value = text,
                 onValueChange = { text = it },
                 singleLine = true,
-                placeholder = { Text("Enter Password ..") },
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = AppColors.Primary,
+                    unfocusedBorderColor = AppColors.SurfaceBorder,
+                    cursorColor = AppColors.Primary,
+                ),
+                placeholder = { Text("Enter password") },
                 visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
@@ -87,10 +99,10 @@ fun PasswordDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onSubmit(text) }) { Text("OK", color = AppColors.Primary) }
+            TextButton(onClick = { onSubmit(text) }) { Text("Confirm", color = AppColors.Primary, fontWeight = FontWeight.SemiBold) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = AppColors.Primary) }
+            TextButton(onClick = onDismiss) { Text("Cancel", color = AppColors.TextSecondary) }
         },
     )
 }
@@ -104,33 +116,55 @@ fun UnlockedDialog(
 ) {
     Dialog(onDismissRequest = onClose) {
         Surface(
-            shape = RoundedCornerShape(5.dp),
+            shape = RoundedCornerShape(24.dp),
             color = Color.White,
-            shadowElevation = 10.dp,
+            shadowElevation = 0.dp,
         ) {
             Box {
-                Image(
-                    painter = painterResource(R.drawable.close_icon),
-                    contentDescription = "Close Model Form",
+                Icon(
+                    Icons.Outlined.Close,
+                    contentDescription = "Close",
+                    tint = AppColors.TextSecondary,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(5.dp)
-                        .size(30.dp)
-                        .clickable(onClick = onClose),
+                        .padding(10.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onClose)
+                        .padding(5.dp),
                 )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(horizontal = 30.dp, vertical = 30.dp),
+                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 32.dp),
                 ) {
-                    Spacer(Modifier.height(10.dp))
+                    IconTile(
+                        icon = Icons.Outlined.LockOpen,
+                        size = 64.dp,
+                        shape = CircleShape,
+                        tint = AppColors.SuccessText,
+                        background = AppColors.SuccessSoft,
+                    )
+                    Text(
+                        text = "File unlocked",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AppColors.TextPrimary,
+                        modifier = Modifier.padding(top = 18.dp),
+                    )
                     Text(
                         text = "The file is ready to download.",
-                        fontSize = 18.sp,
+                        fontSize = 14.sp,
                         textAlign = TextAlign.Center,
-                        color = Color.Black,
+                        color = AppColors.TextSecondary,
+                        modifier = Modifier.padding(top = 6.dp),
                     )
-                    Spacer(Modifier.height(15.dp))
-                    PillButton(text = "Download", uppercase = false, onClick = onDownload)
+                    Spacer(Modifier.height(22.dp))
+                    PillButton(
+                        text = "Download",
+                        icon = Icons.Outlined.Download,
+                        onClick = onDownload,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }

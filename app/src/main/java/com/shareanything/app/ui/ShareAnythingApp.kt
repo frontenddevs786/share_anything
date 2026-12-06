@@ -1,12 +1,18 @@
 package com.shareanything.app.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,20 +31,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.shareanything.app.MainViewModel
-import com.shareanything.app.R
 import com.shareanything.app.Tab
 import com.shareanything.app.ToastType
 import com.shareanything.app.data.SharedFile
@@ -70,9 +71,11 @@ fun ShareAnythingApp(vm: MainViewModel = viewModel()) {
         vm.showToast(ToastType.Info, "Link copied to clipboard.")
     }
 
-    Box(Modifier.fillMaxSize()) {
-        AppBackground()
-
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(AppColors.Background)
+    ) {
         Scaffold(
             containerColor = Color.Transparent,
             modifier = Modifier.imePadding(),
@@ -121,56 +124,37 @@ fun ShareAnythingApp(vm: MainViewModel = viewModel()) {
     }
 }
 
-/** Website background: the illustration + the indigo gradient from globals.css. */
-@Composable
-private fun AppBackground() {
-    Box(Modifier.fillMaxSize()) {
-        Image(
-            painter = painterResource(R.drawable.bg_uploader),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to AppColors.GradientTop,
-                        0.9f to AppColors.GradientBottom,
-                    )
-                )
-        )
-        // `.app_layer` - subtle dark shade behind the status bar
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(60.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0x40000000), Color(0x1A000000), Color.Transparent)
-                    )
-                )
-        )
-    }
-}
-
 @Composable
 private fun AppHeader() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 15.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(AppColors.Primary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.Share,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
         Text(
             text = "shareanything",
-            color = Color.White,
+            color = AppColors.TextPrimary,
             fontFamily = Srisakdi,
             fontWeight = FontWeight.SemiBold,
             fontSize = 22.sp,
-            letterSpacing = 2.sp,
+            letterSpacing = 1.sp,
         )
     }
 }
@@ -181,36 +165,44 @@ private fun AppBottomBar(selected: Tab, fileCount: Int, onSelect: (Tab) -> Unit)
     val colors = NavigationBarItemDefaults.colors(
         selectedIconColor = AppColors.Primary,
         selectedTextColor = AppColors.Primary,
-        indicatorColor = AppColors.Primary.copy(alpha = 0.12f),
-        unselectedIconColor = Color(0xFF6B6B6B),
-        unselectedTextColor = Color(0xFF6B6B6B),
+        indicatorColor = AppColors.PrimarySoft,
+        unselectedIconColor = AppColors.TextSecondary,
+        unselectedTextColor = AppColors.TextSecondary,
     )
-    NavigationBar(
-        containerColor = Color.White,
-        tonalElevation = 0.dp,
-        modifier = Modifier.shadow(12.dp),
-    ) {
-        NavigationBarItem(
-            selected = selected == Tab.Upload,
-            onClick = { onSelect(Tab.Upload) },
-            icon = { Icon(Icons.Outlined.CloudUpload, contentDescription = null) },
-            label = { Text("Upload Files") },
-            colors = colors,
-        )
-        NavigationBarItem(
-            selected = selected == Tab.Files,
-            onClick = { onSelect(Tab.Files) },
-            icon = {
-                if (fileCount > 0) {
-                    BadgedBox(badge = { Badge { Text(fileCount.toString()) } }) {
+    Column {
+        HorizontalDivider(color = AppColors.SurfaceBorder)
+        NavigationBar(
+            containerColor = Color.White,
+            tonalElevation = 0.dp,
+        ) {
+            NavigationBarItem(
+                selected = selected == Tab.Upload,
+                onClick = { onSelect(Tab.Upload) },
+                icon = { Icon(Icons.Outlined.CloudUpload, contentDescription = null) },
+                label = { Text("Upload", fontWeight = FontWeight.Medium) },
+                colors = colors,
+            )
+            NavigationBarItem(
+                selected = selected == Tab.Files,
+                onClick = { onSelect(Tab.Files) },
+                icon = {
+                    if (fileCount > 0) {
+                        BadgedBox(
+                            badge = {
+                                Badge(containerColor = AppColors.Primary, contentColor = Color.White) {
+                                    Text(fileCount.toString())
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Outlined.Folder, contentDescription = null)
+                        }
+                    } else {
                         Icon(Icons.Outlined.Folder, contentDescription = null)
                     }
-                } else {
-                    Icon(Icons.Outlined.Folder, contentDescription = null)
-                }
-            },
-            label = { Text("All Files") },
-            colors = colors,
-        )
+                },
+                label = { Text("My Files", fontWeight = FontWeight.Medium) },
+                colors = colors,
+            )
+        }
     }
 }
