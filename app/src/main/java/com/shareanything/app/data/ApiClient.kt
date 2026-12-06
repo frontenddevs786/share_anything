@@ -65,6 +65,13 @@ class ApiClient(
         return parseFilesPayload(raw.body)
     }
 
+    /** GET /api/v1/admin/all-files - every file, with or without a password (ADMIN tab). */
+    suspend fun fetchAdminFiles(): List<SharedFile> {
+        val raw = execute(Request.Builder().url(AppConfig.ADMIN_ALL_FILES_URL.toHttpUrl()).get().build())
+        if (!raw.ok) throw ApiException(parseErrorMessage(raw.body, "Unable to fetch the admin files (HTTP ${raw.code})."))
+        return parseFilesPayload(raw.body)
+    }
+
     /** POST /upload-file - returns true when the server answers `success: true`. */
     suspend fun saveMetadata(meta: FileMetadata): Boolean {
         val json = JSONObject()

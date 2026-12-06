@@ -9,7 +9,7 @@ website, so a file uploaded from the app shows up on the website and the other w
 |---|---|---|
 | **Upload** | `/` (`src/app/page.js`) | Pick files or a whole folder, optional password (strength bar + random generator), 1 file → uploaded as-is, several files/folder → zipped, circular progress + cancel |
 | **My Files** | `/files` (`src/app/files/page.js`) | List with type / size / "Expire In" ribbon, download, copy link, unlock with password, delete (password), refresh, 7-day auto delete |
-| **ADMIN** | – | Passcode-protected (optional fingerprint unlock). Lists *every* file (public and password protected) with filters, shows/copies the stored password, deletes any file without its password, and can **select several files** or **delete all** at once. Settings (gear icon) → change passcode / turn fingerprint unlock on or off. The default passcode is `AppConfig.ADMIN_PASSCODE` (`admin@123`) until you change it in the app; it is then stored on the device as a salted hash. |
+| **ADMIN** | `GET /api/v1/admin/all-files` | Passcode-protected (optional fingerprint unlock). Lists *every* file (public and password protected) with filters. Each card has **Download/View File** and **Delete File**; you can also select several files, or download / delete all of them at once. Settings (gear icon) → change passcode / fingerprint unlock. Default passcode is `AppConfig.ADMIN_PASSCODE` (`admin@123`) until changed in the app. |
 
 Same behaviour as the website: 9.5 GB storage limit (uploads blocked + banner), file names get a
 random `-xxxxx` suffix, zip name uses the first file's name, copied link is the website's

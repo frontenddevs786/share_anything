@@ -2,6 +2,7 @@ package com.shareanything.app
 
 import android.app.Application
 import android.net.Uri
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,12 +13,14 @@ import com.shareanything.app.data.AdminPrefs
 import com.shareanything.app.data.ApiException
 import com.shareanything.app.data.FileMetadata
 import com.shareanything.app.data.SharedFile
+import com.shareanything.app.util.Downloader
 import com.shareanything.app.util.FileUtils
 import com.shareanything.app.util.Format
 import com.shareanything.app.util.PickedFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -70,7 +73,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // the admin area locks again as soon as you leave it
         if (newTab != Tab.Admin) lockAdmin()
         if (newTab == Tab.Upload) loadFiles(redirectIfFull = true)
-        if (newTab == Tab.Admin) loadFiles()
     }
 
     // ------------------------------------------------------------ files list
@@ -201,6 +203,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 showToast(ToastType.Success, message)
                 files = files.filter { it.id != file.id }
+                adminFiles = adminFiles.filter { it.id != file.id }
                 loadFiles()
             } catch (e: CancellationException) {
                 throw e
@@ -214,6 +217,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     var adminUnlocked by mutableStateOf(false)
         private set
+
+    /** Every file from /api/v1/admin/all-files (public and password protected). */
+    var adminFiles by mutableStateOf<List<SharedFile>>(emptyList())
+        private set
+    var adminLoading by mutableStateOf(false)
+        private set
+    var adminRefreshing by mutableStateOf(false)
+        private set
+
+    fun loadAdminFiles(userInitiated: Boolean = false) {
+        if (userInitiated) adminRefreshing = true else if (adminFiles.isEmpty()) adminLoading = true
+        viewModelScope.launch {
+            try {
+                adminFiles = api.fetchAdminFiles()
+                if (userInitiated) showToast(ToastType.Success, "All file (s) are fetched successfully.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showToast(ToastType.Error, e.message ?: "Unable to fetch the files.")
+            } finally {
+                adminLoading = false
+                adminRefreshing = false
+            }
+        }
+    }
+
+    private fun onAdminUnlocked() {
+        adminUnlocked = true
+        loadAdminFiles()
+    }
     var adminBiometricEnabled by mutableStateOf(adminPrefs.biometricEnabled)
         private set
     var adminDeleteTarget by mutableStateOf<SharedFile?>(null)
@@ -236,7 +269,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun unlockAdmin(code: String) {
         if (adminPrefs.verify(code)) {
-            adminUnlocked = true
+            onAdminUnlocked()
         } else {
             showToast(ToastType.Error, "Incorrect admin passcode.")
         }
@@ -244,7 +277,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Called after the system fingerprint prompt succeeded. */
     fun unlockAdminWithBiometric() {
-        if (adminBiometricEnabled) adminUnlocked = true
+        if (adminBiometricEnabled) onAdminUnlocked()
     }
 
     fun setAdminBiometric(enabled: Boolean) {
@@ -271,6 +304,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         adminUnlocked = false
         adminDeleteTarget = null
         adminBulkRequest = null
+        adminBulkDownloadRequest = null
         adminSelecting = false
         adminSelection = emptySet()
     }
@@ -285,27 +319,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         adminDeleteTarget = null
     }
 
-    /** Removes the metadata record (works for public and protected files). */
-    private suspend fun adminDeleteRecord(file: SharedFile): Boolean {
-        if (file.isProtected) {
-            // the record carries the file's password, so the normal delete route works
-            try {
-                api.deleteFile(file.id, file.name, file.password)
-                return true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // fall through to the password-less route
-            }
-        }
-        return try {
+    /** Removes the metadata record. Works for public and protected files (no password needed). */
+    private suspend fun adminDeleteRecord(file: SharedFile): Boolean =
+        try {
             api.autoDelete(file.id, file.name)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             false
         }
-    }
 
     /** Removes the stored object from Cloudflare R2. Returns false if the cleanup failed. */
     private suspend fun adminDeleteStorage(file: SharedFile): Boolean =
@@ -335,10 +357,89 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     showToast(ToastType.Success, "File deleted.")
                 }
                 files = files.filter { it.id != file.id }
+                adminFiles = adminFiles.filter { it.id != file.id }
                 adminSelection = adminSelection - file.id
                 loadFiles()
+                loadAdminFiles()
             } finally {
                 adminDeletingId = null
+            }
+        }
+    }
+
+    // ---- admin downloads (any file, public or password protected)
+
+    /** id of the file whose download link is being prepared. */
+    var adminDownloadingId by mutableStateOf<String?>(null)
+        private set
+    var adminBulkDownloadRequest by mutableStateOf<AdminBulkRequest?>(null)
+        private set
+    /** (done, total) while several downloads are being started. */
+    var adminDownloadProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+
+    /** The admin route returns every file's download link, with or without a password. */
+    private fun adminDownloadUrl(file: SharedFile): String? = file.downloadUrl.ifEmpty { null }
+
+    fun adminDownload(file: SharedFile) {
+        if (adminDownloadingId != null || adminDownloadProgress != null) return
+        adminDownloadingId = file.id
+        viewModelScope.launch {
+            try {
+                val url = adminDownloadUrl(file)
+                if (url == null) {
+                    showToast(ToastType.Error, "Unable to get the download link for this file.")
+                    return@launch
+                }
+                showToast(ToastType.Success, "Download will start automatically within a sec.")
+                if (!Downloader.start(getApplication(), url, file.name)) {
+                    showToast(ToastType.Error, "Unable to start the download.")
+                }
+            } finally {
+                adminDownloadingId = null
+            }
+        }
+    }
+
+    fun askAdminBulkDownload(targets: List<SharedFile>, label: String) {
+        if (targets.isEmpty() || adminDownloadProgress != null || adminBulkProgress != null) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            showToast(ToastType.Warning, "Downloading several files at once needs Android 10 or newer.")
+            return
+        }
+        adminBulkDownloadRequest = AdminBulkRequest(targets, label)
+    }
+
+    fun dismissAdminBulkDownload() {
+        adminBulkDownloadRequest = null
+    }
+
+    fun confirmAdminBulkDownload() {
+        val request = adminBulkDownloadRequest ?: return
+        adminBulkDownloadRequest = null
+        if (adminDownloadProgress != null) return
+        val targets = request.files
+        adminDownloadProgress = 0 to targets.size
+        viewModelScope.launch {
+            var started = 0
+            var failed = 0
+            try {
+                for ((index, file) in targets.withIndex()) {
+                    val url = adminDownloadUrl(file)
+                    if (url != null && Downloader.start(getApplication(), url, file.name)) started++ else failed++
+                    adminDownloadProgress = (index + 1) to targets.size
+                    delay(150)
+                }
+            } finally {
+                adminDownloadProgress = null
+                adminSelecting = false
+                adminSelection = emptySet()
+            }
+            val noun = if (started == 1) "file" else "files"
+            if (failed > 0) {
+                showToast(ToastType.Warning, "Started $started $noun, $failed could not be downloaded.")
+            } else {
+                showToast(ToastType.Success, "Started downloading $started $noun. Check your notifications.")
             }
         }
     }
@@ -364,7 +465,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun askAdminBulkDelete(targets: List<SharedFile>, label: String) {
-        if (targets.isEmpty() || adminBulkProgress != null) return
+        if (targets.isEmpty() || adminBulkProgress != null || adminDownloadProgress != null) return
         adminBulkRequest = AdminBulkRequest(targets, label)
     }
 
@@ -388,6 +489,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         deleted++
                         if (!adminDeleteStorage(file)) storageFailed++
                         files = files.filter { it.id != file.id }
+                adminFiles = adminFiles.filter { it.id != file.id }
                     } else {
                         failed++
                     }
@@ -408,6 +510,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else -> showToast(ToastType.Success, "Deleted $deleted $noun.")
             }
             loadFiles()
+            loadAdminFiles()
         }
     }
 

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
@@ -97,22 +98,23 @@ fun AdminScreen(vm: MainViewModel) {
     }
 
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     var filter by remember { mutableStateOf(AdminFilter.All) }
     var showSettings by remember { mutableStateOf(false) }
     var showChangePasscode by remember { mutableStateOf(false) }
 
-    val protectedCount = vm.files.count { it.isProtected }
-    val publicCount = vm.files.size - protectedCount
+    val protectedCount = vm.adminFiles.count { it.isProtected }
+    val publicCount = vm.adminFiles.size - protectedCount
     val visible = when (filter) {
-        AdminFilter.All -> vm.files
-        AdminFilter.Protected -> vm.files.filter { it.isProtected }
-        AdminFilter.Public -> vm.files.filter { !it.isProtected }
+        AdminFilter.All -> vm.adminFiles
+        AdminFilter.Protected -> vm.adminFiles.filter { it.isProtected }
+        AdminFilter.Public -> vm.adminFiles.filter { !it.isProtected }
     }
     val selection = vm.adminSelection
-    val selectedFiles = vm.files.filter { it.id in selection }
+    val selectedFiles = vm.adminFiles.filter { it.id in selection }
     val allVisibleSelected = visible.isNotEmpty() && visible.all { it.id in selection }
     val bulk = vm.adminBulkProgress
+    val downloads = vm.adminDownloadProgress
+    val anyBusy = bulk != null || downloads != null
     val deleteAllLabel = when (filter) {
         AdminFilter.All -> "All files"
         AdminFilter.Protected -> "All password-protected files"
@@ -144,8 +146,8 @@ fun AdminScreen(vm: MainViewModel) {
                     )
                 }
                 Row {
-                    HeaderIcon(onClick = { if (!vm.refreshing) vm.loadFiles(userInitiated = true) }, label = "Refresh") {
-                        if (vm.refreshing) {
+                    HeaderIcon(onClick = { if (!vm.adminRefreshing) vm.loadAdminFiles(userInitiated = true) }, label = "Refresh") {
+                        if (vm.adminRefreshing) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.dp,
@@ -167,7 +169,7 @@ fun AdminScreen(vm: MainViewModel) {
 
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatCell("Total", vm.files.size, Modifier.weight(1f))
+                StatCell("Total", vm.adminFiles.size, Modifier.weight(1f))
                 StatCell("Password", protectedCount, Modifier.weight(1f))
                 StatCell("Public", publicCount, Modifier.weight(1f))
             }
@@ -181,17 +183,17 @@ fun AdminScreen(vm: MainViewModel) {
             }
         }
 
-        if (!vm.filesLoading && vm.files.isNotEmpty()) {
+        if (!vm.adminLoading && vm.adminFiles.isNotEmpty()) {
             item {
                 AppCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                     Column(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        if (bulk != null) {
-                            val (done, total) = bulk
+                        if (bulk != null || downloads != null) {
+                            val (done, total) = bulk ?: downloads!!
                             Text(
-                                text = "Deleting $done of $total…",
+                                text = if (bulk != null) "Deleting $done of $total…" else "Starting downloads $done of $total…",
                                 color = AppColors.TextPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
@@ -217,24 +219,38 @@ fun AdminScreen(vm: MainViewModel) {
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                Text(
-                                    text = if (allVisibleSelected) "Clear" else "Select all",
-                                    color = AppColors.Primary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(role = Role.Button) {
-                                            if (allVisibleSelected) vm.selectAdminFiles(emptyList())
-                                            else vm.selectAdminFiles(visible.map { it.id })
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                )
+                                Row {
+                                    Text(
+                                        text = if (allVisibleSelected) "Clear" else "Select all",
+                                        color = AppColors.Primary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(role = Role.Button) {
+                                                if (allVisibleSelected) vm.selectAdminFiles(emptyList())
+                                                else vm.selectAdminFiles(visible.map { it.id })
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    )
+                                    Text(
+                                        text = "Cancel",
+                                        color = AppColors.TextSecondary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(role = Role.Button, onClick = vm::stopAdminSelect)
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    )
+                                }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                SecondaryButton(
-                                    text = "Cancel",
-                                    onClick = vm::stopAdminSelect,
+                                PillButton(
+                                    text = "Download (${selectedFiles.size})",
+                                    icon = Icons.Outlined.Download,
+                                    enabled = selectedFiles.isNotEmpty(),
+                                    onClick = { vm.askAdminBulkDownload(selectedFiles, "The selected files") },
                                     modifier = Modifier.weight(1f),
                                 )
                                 PillButton(
@@ -255,22 +271,29 @@ fun AdminScreen(vm: MainViewModel) {
                                     modifier = Modifier.weight(1f),
                                 )
                                 SecondaryButton(
-                                    text = "Delete all",
-                                    icon = Icons.Outlined.DeleteSweep,
-                                    contentColor = AppColors.DangerText,
-                                    borderColor = AppColors.DangerSoft,
+                                    text = "Download all",
+                                    icon = Icons.Outlined.Download,
                                     enabled = visible.isNotEmpty(),
-                                    onClick = { vm.askAdminBulkDelete(visible, deleteAllLabel) },
+                                    onClick = { vm.askAdminBulkDownload(visible, deleteAllLabel) },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
+                            SecondaryButton(
+                                text = "Delete all",
+                                icon = Icons.Outlined.DeleteSweep,
+                                contentColor = AppColors.DangerText,
+                                borderColor = AppColors.DangerSoft,
+                                enabled = visible.isNotEmpty(),
+                                onClick = { vm.askAdminBulkDelete(visible, deleteAllLabel) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
             }
         }
 
-        if (vm.filesLoading) {
+        if (vm.adminLoading) {
             item {
                 Box(
                     Modifier
@@ -296,15 +319,13 @@ fun AdminScreen(vm: MainViewModel) {
                 AdminFileCard(
                     file = file,
                     deleting = vm.adminDeletingId == file.id,
-                    busy = bulk != null,
+                    downloading = vm.adminDownloadingId == file.id,
+                    busy = anyBusy,
                     selecting = vm.adminSelecting,
                     selected = file.id in selection,
                     onToggle = { vm.toggleAdminSelected(file.id) },
                     onDelete = { vm.askAdminDelete(file) },
-                    onCopyPassword = {
-                        clipboard.setText(AnnotatedString(file.password))
-                        vm.showToast(ToastType.Info, "Password copied to clipboard.")
-                    },
+                    onDownload = { vm.adminDownload(file) },
                 )
             }
         }
@@ -667,17 +688,17 @@ private fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
 private fun AdminFileCard(
     file: SharedFile,
     deleting: Boolean,
+    downloading: Boolean,
     busy: Boolean,
     selecting: Boolean,
     selected: Boolean,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
-    onCopyPassword: () -> Unit,
+    onDownload: () -> Unit,
 ) {
     val expires = remember(file.createdAt) { Format.expiresIn(file.createdAt) }
     val visual = remember(file.name, file.type) { fileVisualFor(file.name, file.type) }
     val typeLabel = remember(file.name, file.type) { friendlyFileType(file.name, file.type) }
-    var showPassword by remember(file.id) { mutableStateOf(false) }
     val shape = RoundedCornerShape(20.dp)
 
     AppCard(
@@ -762,58 +783,29 @@ private fun AdminFileCard(
                 }
             }
 
-            if (file.isProtected) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 14.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(AppColors.Background)
-                        .padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = if (showPassword) file.password else "••••••••••",
-                        color = AppColors.TextPrimary,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                        contentDescription = if (showPassword) "Hide password" else "Show password",
-                        tint = AppColors.TextSecondary,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable(role = Role.Button) { showPassword = !showPassword }
-                            .padding(10.dp),
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = "Copy password",
-                        tint = AppColors.TextSecondary,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable(role = Role.Button, onClick = onCopyPassword)
-                            .padding(10.dp),
-                    )
-                }
-            }
-
             if (!selecting) {
-                PillButton(
-                    text = if (deleting) "Deleting…" else "Delete file",
-                    icon = Icons.Outlined.Delete,
-                    onClick = onDelete,
-                    enabled = !deleting && !busy,
-                    containerColor = AppColors.DangerText,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 14.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PillButton(
+                        text = if (downloading) "Preparing…" else "Download/View File",
+                        icon = Icons.Outlined.Download,
+                        onClick = onDownload,
+                        enabled = !downloading && !deleting && !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    PillButton(
+                        text = if (deleting) "Deleting…" else "Delete File",
+                        icon = Icons.Outlined.Delete,
+                        onClick = onDelete,
+                        enabled = !downloading && !deleting && !busy,
+                        containerColor = AppColors.DangerText,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }

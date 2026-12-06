@@ -248,3 +248,44 @@ fun AdminBulkDeleteDialog(
         },
     )
 }
+
+/** Confirmation before the admin downloads several files at once. */
+@Composable
+fun AdminBulkDownloadDialog(
+    count: Int,
+    label: String,
+    totalSize: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val noun = if (count == 1) "file" else "files"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = "Download $count $noun?",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = AppColors.TextPrimary,
+            )
+        },
+        text = {
+            Text(
+                text = "$label ($count $noun, about $totalSize) will be saved to your Downloads folder.",
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = AppColors.TextSecondary,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Download", color = AppColors.Primary, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = AppColors.TextSecondary) }
+        },
+    )
+}

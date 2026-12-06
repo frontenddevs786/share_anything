@@ -6,7 +6,22 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.shareanything.app.R
+import com.shareanything.app.ui.theme.Srisakdi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -348,6 +363,63 @@ fun ToastHost(
                     )
                 }
             }
+        }
+    }
+}
+
+/** The official Share Anything logo (res/drawable-nodpi/logo.png). */
+@Composable
+fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(R.drawable.logo),
+        contentDescription = "Share Anything logo",
+        contentScale = ContentScale.Fit,
+        modifier = modifier.size(size),
+    )
+}
+
+/** Full-screen loading view: the logo gently zooms in and out above the app title. */
+@Composable
+fun SplashScreen() {
+    val transition = rememberInfiniteTransition(label = "splash")
+    val scale by transition.animateFloat(
+        initialValue = 0.86f,
+        targetValue = 1.14f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "logoScale",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.White)
+            // swallow touches while the splash is visible
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            AppLogo(
+                size = 112.dp,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                },
+            )
+            Spacer(Modifier.height(30.dp))
+            Text(
+                text = "shareanything",
+                color = AppColors.TextPrimary,
+                fontFamily = Srisakdi,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 32.sp,
+                letterSpacing = 1.sp,
+            )
         }
     }
 }

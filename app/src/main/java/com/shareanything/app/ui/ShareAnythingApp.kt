@@ -1,6 +1,18 @@
 package com.shareanything.app.ui
 
 import androidx.compose.foundation.background
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -72,6 +84,18 @@ fun ShareAnythingApp(vm: MainViewModel = viewModel()) {
         vm.showToast(ToastType.Info, "Link copied to clipboard.")
     }
 
+    // Splash: shown until the first files request has finished (at least ~1.6 s, at most ~8 s).
+    var showSplash by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        if (showSplash) {
+            val started = System.currentTimeMillis()
+            withTimeoutOrNull(8000) { snapshotFlow { vm.filesLoading }.first { !it } }
+            val remaining = 1600 - (System.currentTimeMillis() - started)
+            if (remaining > 0) delay(remaining)
+            showSplash = false
+        }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -131,6 +155,17 @@ fun ShareAnythingApp(vm: MainViewModel = viewModel()) {
                 onDismiss = vm::dismissAdminBulkDelete,
             )
         }
+        vm.adminBulkDownloadRequest?.let { request ->
+            AdminBulkDownloadDialog(
+                count = request.files.size,
+                label = request.label,
+                totalSize = Format.fileSizeConverter(
+                    request.files.sumOf { Format.parseSizeToBytes(it.size) }.toLong()
+                ),
+                onConfirm = vm::confirmAdminBulkDownload,
+                onDismiss = vm::dismissAdminBulkDownload,
+            )
+        }
         vm.unlocked?.let { file ->
             UnlockedDialog(
                 file = file,
@@ -138,6 +173,12 @@ fun ShareAnythingApp(vm: MainViewModel = viewModel()) {
                 onClose = vm::closeUnlocked,
             )
         }
+
+        AnimatedVisibility(
+            visible = showSplash,
+            enter = fadeIn(),
+            exit = fadeOut(tween(400)),
+        ) { SplashScreen() }
     }
 }
 
@@ -150,20 +191,7 @@ private fun AppHeader() {
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(AppColors.Primary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Filled.Share,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        AppLogo(size = 36.dp)
         Spacer(Modifier.width(10.dp))
         Text(
             text = "shareanything",
