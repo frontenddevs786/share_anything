@@ -191,8 +191,8 @@ private fun AppHeader() {
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppLogo(size = 36.dp)
-        Spacer(Modifier.width(10.dp))
+        AppLogo(size = 24.dp)
+        Spacer(Modifier.width(8.dp))
         Text(
             text = "shareanything",
             color = AppColors.TextPrimary,

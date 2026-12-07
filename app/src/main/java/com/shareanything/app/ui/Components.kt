@@ -383,8 +383,8 @@ fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
 fun SplashScreen() {
     val transition = rememberInfiniteTransition(label = "splash")
     val scale by transition.animateFloat(
-        initialValue = 0.86f,
-        targetValue = 1.14f,
+        initialValue = 0.8f,
+        targetValue = 1.2f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
@@ -403,21 +403,21 @@ fun SplashScreen() {
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             AppLogo(
-                size = 112.dp,
+                size = 40.dp,
                 modifier = Modifier.graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                 },
             )
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.width(12.dp))
             Text(
                 text = "shareanything",
                 color = AppColors.TextPrimary,
                 fontFamily = Srisakdi,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 32.sp,
+                fontSize = 30.sp,
                 letterSpacing = 1.sp,
             )
         }
