@@ -371,7 +371,7 @@ fun ToastHost(
 @Composable
 fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
     Image(
-        painter = painterResource(R.drawable.logo),
+        painter = painterResource(R.drawable.ic_logo_blue),
         contentDescription = "Share Anything logo",
         contentScale = ContentScale.Fit,
         modifier = modifier.size(size),
