@@ -29,8 +29,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Folder
@@ -59,7 +57,6 @@ import com.shareanything.app.ToastType
 import com.shareanything.app.data.SharedFile
 import com.shareanything.app.ui.theme.AppColors
 import com.shareanything.app.ui.theme.Srisakdi
-import com.shareanything.app.util.DownloadStatus
 import com.shareanything.app.util.Downloader
 import com.shareanything.app.util.Format
 import kotlinx.coroutines.delay
@@ -198,33 +195,6 @@ private fun AppHeader() {
             fontSize = 22.sp,
             letterSpacing = 1.sp,
         )
-        Spacer(Modifier.weight(1f))
-        // Fixed size slot so the header does not change height when a download starts.
-        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-            if (DownloadStatus.count > 0) {
-                val progress = DownloadStatus.progress
-                if (progress != null) {
-                    CircularProgressIndicator(
-                        progress = { progress },
-                        color = AppColors.Primary,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    CircularProgressIndicator(
-                        color = AppColors.Primary,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Outlined.Download,
-                    contentDescription = "Downloading ${DownloadStatus.count} file(s)",
-                    tint = AppColors.Primary,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
     }
 }
 
