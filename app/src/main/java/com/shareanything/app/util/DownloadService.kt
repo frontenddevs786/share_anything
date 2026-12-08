@@ -17,6 +17,7 @@ import android.webkit.MimeTypeMap
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import com.shareanything.app.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +67,7 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         // HIGH importance is what makes the notification pop up on screen.
+        notifications.deleteNotificationChannel("downloads_active")
         notifications.createNotificationChannel(
             NotificationChannel(CHANNEL_PROGRESS, "Active downloads", NotificationManager.IMPORTANCE_HIGH)
         )
@@ -185,8 +187,10 @@ class DownloadService : Service() {
             this, 0, Intent(this, DownloadService::class.java).setAction(ACTION_CANCEL),
             PendingIntent.FLAG_IMMUTABLE,
         )
+        DownloadStatus.count = tasks.size
+        DownloadStatus.progress = if (known) percent / 100f else null
         return NotificationCompat.Builder(this, CHANNEL_PROGRESS)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(R.drawable.ic_stat_download)
             .setContentTitle(tasks.singleOrNull()?.name ?: "Downloading ${tasks.size} files")
             .setContentText(if (known) "Downloading… $percent%" else "Downloading…")
             .setProgress(100, percent, !known)
@@ -225,6 +229,7 @@ class DownloadService : Service() {
             job.children.forEach { it.cancel() }
         }
         active.clear()
+        DownloadStatus.count = 0
         ticking = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -242,7 +247,7 @@ class DownloadService : Service() {
         const val EXTRA_URL = "url"
         const val EXTRA_NAME = "name"
         private const val ACTION_CANCEL = "com.shareanything.app.CANCEL_DOWNLOADS"
-        private const val CHANNEL_PROGRESS = "downloads_active"
+        private const val CHANNEL_PROGRESS = "downloads_progress_v2"
         private const val CHANNEL_DONE = "downloads_done"
         private const val FOREGROUND_ID = 1
     }
