@@ -391,7 +391,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     showToast(ToastType.Error, "Unable to get the download link for this file.")
                     return@launch
                 }
-                showToast(ToastType.Success, "Download will start automatically within a sec.")
+                showToast(ToastType.Success, "Download started.")
                 if (!Downloader.start(getApplication(), url, file.name)) {
                     showToast(ToastType.Error, "Unable to start the download.")
                 }

@@ -41,7 +41,6 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,22 +60,17 @@ import com.shareanything.app.ui.theme.Srisakdi
 import com.shareanything.app.util.Downloader
 import com.shareanything.app.util.Format
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun ShareAnythingApp(vm: MainViewModel = viewModel()) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val scope = rememberCoroutineScope()
 
-    // Same behaviour as `window.open(downloadUrl)` after the "Download will start..." toast.
     val startDownload: (String, String) -> Unit = { url, name ->
-        vm.showToast(ToastType.Success, "Download will start automatically within a sec.")
-        scope.launch {
-            delay(1500)
-            if (!Downloader.start(context, url, name)) {
-                vm.showToast(ToastType.Error, "Unable to start the download.")
-            }
+        if (Downloader.start(context, url, name)) {
+            vm.showToast(ToastType.Success, "Download started.")
+        } else {
+            vm.showToast(ToastType.Error, "Unable to start the download.")
         }
     }
     val copyLink: (SharedFile) -> Unit = { file ->

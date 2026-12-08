@@ -44,14 +44,14 @@ app/src/main/java/com/shareanything/app/
   data/Models.kt, Parsing.kt
   util/Format.kt          ports of the website helpers (sizes, expiry, password strength, keys…)
   util/FileUtils.kt       file/folder picking metadata + zip creation
-  util/Downloader.kt      DownloadManager (Downloads folder + notification)
+  util/Downloader.kt      starts DownloadService (Downloads folder + notification)
   ui/                     Compose UI: UploadScreen, FilesScreen, dialogs, theme, footer tabs
 app/src/test/…/FormatTest.kt   unit tests for the ported logic
 ```
 
 ## Notes
 
-* Downloads go to the public **Downloads** folder via `DownloadManager` (Android 10+). On Android
+* Downloads go to the public **Downloads** folder via the app's own `DownloadService` (Android 10+). On Android
   8/9 the link opens in the browser, like `window.open()` on the website.
 * Like the website, an upload stops if the app is closed mid-way. For very large files a
   foreground service would be the next step.
