@@ -96,6 +96,27 @@ object FileUtils {
     }
 
     /**
+     * Copies [file] into [target]. The size reported by a file provider is not always the number
+     * of bytes it really delivers, and an upload fails if the two differ, so the copy is what
+     * gets uploaded.
+     */
+    suspend fun copyToFile(resolver: ContentResolver, file: PickedFile, target: File) =
+        withContext(Dispatchers.IO) {
+            val input = resolver.openInputStream(file.uri) ?: throw IOException("Unable to read ${file.name}")
+            input.use { source ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        ensureActive()
+                        val n = source.read(buffer)
+                        if (n < 0) break
+                        output.write(buffer, 0, n)
+                    }
+                }
+            }
+        }
+
+    /**
      * Compresses [files] into [target] (DEFLATE, like JSZip on the website) while reporting
      * progress as 0..100. Runs on the IO dispatcher and is cancellable.
      */

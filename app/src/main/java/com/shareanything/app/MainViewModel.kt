@@ -596,22 +596,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         uploadJob = viewModelScope.launch {
-            var zipFile: File? = null
+            var tempFile: File? = null
             try {
                 progress = 0f
                 if (toUpload.size == 1) {
                     val file = toUpload.first()
+                    phase = UploadPhase.Uploading // stays at 0% while the file is being read
+                    val target = File(getApplication<Application>().cacheDir, "upload-${Format.nanoId(8)}.tmp")
+                    tempFile = target
+                    FileUtils.copyToFile(resolver, file, target)
                     uploadOne(
                         displayName = Format.uniqueUploadName(file.name),
                         mimeType = file.mimeType,
-                        size = file.size,
-                        opener = { resolver.openInputStream(file.uri) ?: throw IOException("Unable to read ${file.name}") },
+                        size = target.length(),
+                        opener = { target.inputStream() },
                     )
                 } else {
                     phase = UploadPhase.Compressing
                     val name = Format.zipUploadName(toUpload.first().name)
                     val target = File(getApplication<Application>().cacheDir, "upload-${Format.nanoId(8)}.zip")
-                    zipFile = target
+                    tempFile = target
                     FileUtils.createZip(resolver, toUpload, target) { progress = it.toFloat() }
                     progress = 0f
                     uploadOne(
@@ -627,7 +631,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 showToast(ToastType.Error, "Error uploading the file: " + (e.message ?: "unknown error"))
             } finally {
-                zipFile?.delete()
+                tempFile?.delete()
                 phase = UploadPhase.Idle
                 progress = 0f
             }
